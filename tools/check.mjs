@@ -797,6 +797,108 @@ console.log('\nRiding together');
   globalThis.game = priorGame;
 }
 
+// ── Copied tokens ────────────────────────────────────────────────────────────
+// Core copies a token by cloning its data, flags included, so a copied rider
+// still names the original's mount. Left alone, every copy rides the first
+// mount and is carried onto it when it moves. A token being created must lose
+// the link. With no `foundry.data.operators`, this is the v13 form.
+console.log('\nCopied tokens');
+{
+  const M = 'scorpious187s-token-mounting';
+  const prior = { foundry: globalThis.foundry, Hooks: globalThis.Hooks };
+  const expandObject = flat => {
+    const out = {};
+    for (const [key, value] of Object.entries(flat)) {
+      const parts = key.split('.');
+      let at = out;
+      for (const part of parts.slice(0, -1)) at = (at[part] ??= {});
+      at[parts.at(-1)] = value;
+    }
+    return out;
+  };
+  globalThis.foundry = { utils: { expandObject } };                         // no data.operators → v13 path
+  let onPreCreate;
+  globalThis.Hooks = { on: (name, fn) => { if (name === 'preCreateToken') onPreCreate = fn; }, callAll: () => {} };
+
+  const { unmountedOnCreate, registerCreationGuard } = await import(
+    'file://' + path.join(root, 'scripts/creation.js').replace(/\\/g, '/')
+  );
+  const { getRiders, isMounted } = await import(
+    'file://' + path.join(root, 'scripts/relations.js').replace(/\\/g, '/')
+  );
+  const check = (label, actual, expected) => {
+    if (actual === expected) pass(`${label} → ${actual}`);
+    else fail(`${label} → got ${actual}, expected ${expected}`);
+  };
+
+  // A token as core holds it: plain source data, read through getFlag, and
+  // changed the way v13 applies an update — `-=key` removes the key.
+  const tokens = new Map();
+  const scene = { id: 'scene', tokens: { get: id => tokens.get(id), filter: fn => [...tokens.values()].filter(fn) } };
+  const token = (id, source) => {
+    const doc = {
+      id, name: id, parent: scene, _source: source,
+      getFlag: (scope, key) => source.flags?.[scope]?.[key],
+      updateSource: change => {
+        const apply = (target, patch) => {
+          for (const [key, value] of Object.entries(patch)) {
+            if (key.startsWith('-=')) delete target[key.slice(2)];
+            else if (value && typeof value === 'object') apply((target[key] ??= {}), value);
+            else target[key] = value;
+          }
+        };
+        apply(source, change);
+      },
+    };
+    tokens.set(id, doc);
+    return doc;
+  };
+  const copyOf = source => structuredClone(source);                          // what paste does
+
+  const wolf = token('wolf1', { sort: 0, flags: { [M]: { mountable: true } } });
+  const goblin = token('goblin1', { sort: 1, flags: { [M]: { mount: { tokenId: 'wolf1', seat: 0, sort: 0 }, rideable: true } } });
+  const wolf2 = token('wolf2', copyOf(wolf._source));
+  const goblin2 = token('goblin2', copyOf(goblin._source));
+
+  // The bug, as reported: the copy rides the original's mount.
+  check('a copied rider names the original mount', getRiders(wolf).map(t => t.id).join(','), 'goblin1,goblin2');
+  check('the copied mount has nobody on it', getRiders(wolf2).length, 0);
+
+  const changes = unmountedOnCreate(goblin2);
+  check('a copied rider is given changes', changes !== null, true);
+  check('the link is removed, not merged over', `flags.${M}.-=mount` in changes, true);
+  check('its draw order from before mounting comes back', changes.sort, 0);
+  check('a token that rides nothing is left alone', unmountedOnCreate(wolf2), null);
+
+  // Through the hook, as core calls it while the copy is being created.
+  registerCreationGuard();
+  check('the hook is registered', typeof onPreCreate, 'function');
+  onPreCreate(goblin2);
+  check('the copy no longer rides', isMounted(goblin2), false);
+  check('only the original rides the original mount', getRiders(wolf).map(t => t.id).join(','), 'goblin1');
+  check("the copy's other options are kept", goblin2._source.flags[M].rideable, true);
+  check("the copy's draw order is restored", goblin2._source.sort, 0);
+  check('the original is untouched', goblin._source.flags[M].mount.tokenId, 'wolf1');
+
+  // A link with no recorded draw order (made before 0.4) changes nothing else.
+  const old = token('goblin3', { sort: 7, flags: { [M]: { mount: { tokenId: 'wolf1', seat: 1 } } } });
+  onPreCreate(old);
+  check('an old link is still removed', isMounted(old), false);
+  check('with no recorded order, sort is left alone', old._source.sort, 7);
+
+  // The guard must never stop a token being created.
+  const priorError = console.error;
+  console.error = () => {};
+  let threw = false;
+  let result;
+  try { result = onPreCreate({ name: 'broken', getFlag: () => ({ tokenId: 'wolf1' }), updateSource: () => { throw new Error('no'); } }); } catch { threw = true; }
+  console.error = priorError;
+  check('a failure does not throw', threw, false);
+  check('a failure does not veto the creation', result, undefined);
+
+  Object.assign(globalThis, prior);
+}
+
 // ── Summary ──────────────────────────────────────────────────────────────────
 console.log('');
 if (failures) {

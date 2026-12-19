@@ -50,7 +50,7 @@ function replaceField(key, value) {
 }
 
 /** Remove `key` from the object at dotted path `parent`. */
-function deleteKey(parent, key) {
+export function deleteKey(parent, key) {
   const ForcedDeletion = foundry.data?.operators?.ForcedDeletion;
   return ForcedDeletion
     ? { [`${parent}.${key}`]: new ForcedDeletion() }

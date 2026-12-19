@@ -300,6 +300,31 @@ async function revocationCheck(appRoot) {
     check('unlinked mount: grant record cleared', 'grants' in (delta._source.flags[MODULE] ?? {}), false);
     check('unlinked mount: synthetic actor not written to', actorUpdates, 0);
     check('unlinked mount: no deprecated update syntax', warnings.length, 0);
+
+    // A copied rider. Core clones a token's data to copy it, so the copy still
+    // names the original's mount; the creation guard has to take the link out
+    // of the new token's data, through v14's real update path.
+    const { unmountedOnCreate } = await import(
+      `${pathToFileURL(path.join(root, 'scripts/creation.js')).href}?v14=${release.build}`
+    );
+    class Copied extends abstract.DataModel {
+      static defineSchema() {
+        return { sort: new data.fields.NumberField({ initial: 0 }), flags: new data.fields.ObjectField() };
+      }
+    }
+    const copy = new Copied({
+      sort: 3,
+      flags: { [MODULE]: { mount: { tokenId: 'originalMount0001', seat: 0, sort: 1 }, rideable: true }, 'other-module': { keep: true } },
+    });
+    const copiedDoc = { name: 'Goblin', getFlag: (scope, key) => copy._source.flags?.[scope]?.[key] };
+    copy.updateSource(utils.expandObject(unmountedOnCreate(copiedDoc)));
+
+    check('copied rider: link removed', 'mount' in (copy._source.flags[MODULE] ?? {}), false);
+    check('copied rider: its other options kept', copy._source.flags[MODULE]?.rideable, true);
+    check("copied rider: other modules' flags untouched", copy._source.flags['other-module']?.keep, true);
+    check('copied rider: draw order restored', copy._source.sort, 1);
+    check('copied rider: nothing to change the second time', unmountedOnCreate(copiedDoc), null);
+    check('copied rider: no deprecated update syntax', warnings.length, 0);
   } catch (err) {
     fail(`ownership revocation could not be verified — ${err.message.split('\n')[0]}`);
   }

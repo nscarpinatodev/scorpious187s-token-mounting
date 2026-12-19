@@ -16,6 +16,7 @@ import { registerSteering, PILOT_SEAT } from './steering.js';
 import { installRidingDrag } from './riding-drag.js';
 import { registerDnd5e, isDnd5e } from './systems/dnd5e.js';
 import { registerMountDetection, looksLikeMount } from './mount-detection.js';
+import { registerCreationGuard } from './creation.js';
 import {
   getMount, getRiders, allRiders, isMounted, isMount, getSeat, ridesTogether,
 } from './relations.js';
@@ -38,6 +39,8 @@ Hooks.once('init', () => {
   registerTokenConfig();
   // On `init` so it is listening before the first token can be dropped.
   registerMountDetection();
+  // Likewise: a copied rider must lose its link before it reaches the canvas.
+  registerCreationGuard();
 
   game.modules.get(MODULE_ID).api = Object.freeze({
     mount: requestMount,
