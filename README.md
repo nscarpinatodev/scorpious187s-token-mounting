@@ -128,6 +128,12 @@ passenger stepping off will not strip control from the pilot still aboard.
 Dismount with the same button. Riders are seated automatically, in whichever
 *seat layout* the mount uses — see below.
 
+A copy of a mounted token starts unmounted. Copy a rider together with its mount
+and the copy arrives standing on the copied mount, ready to be mounted on it.
+Before 0.6.2 the copy still rode the original's mount, and was pulled onto it
+the next time that mount moved; a token copied by an earlier version is freed by
+dismounting it.
+
 Or turn on **Mount by Dragging Onto** for a token, and dragging anything onto it
 mounts it — no targeting, no HUD. It is off by default and per-token on purpose:
 if every mountable token were a drop target, walking a token across a stabled
@@ -396,3 +402,11 @@ once its last rider leaves. Before, the revoke left a full copy of the actor's
 ownership on the token, which then stopped following the actor. The grant, the
 revoke and the refusal afterwards were run in a v14.371 world from a player's
 client, on an unlinked mount, with the request going to the GM over the socket.
+
+From 0.6.2 a token loses its mount link as it is created. That was run in a
+v14.371 world as GM with core's copy and paste: the pasted rider arrived
+unmounted, stayed put when the original mount moved, and could be mounted on the
+pasted mount. A prototype saved off a mounted token and an undone deletion pass
+through the same step and were not run. A copied unlinked mount still carries
+any ownership it had been granted for its riders until someone mounts and
+dismounts it.

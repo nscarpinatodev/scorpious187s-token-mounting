@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.2
+
+Copies of a mounted token no longer ride the original's mount.
+
+- A copied rider still pointed at the mount of the token it was copied from. Copy a rider and its mount a few times and every copied rider rode the first mount: when that mount moved, all of them were pulled onto it. A token now starts unmounted when it is created, whether by copy and paste, from a prototype saved off a mounted token, or by undoing a deletion.
+- A copied rider gets back the draw order it had before mounting.
+- Duplicating or importing a whole scene is unchanged: the riders in the copy ride the mounts in the copy.
+
+Tokens copied before this update still ride the original's mount. Dismount each one from its Token HUD to free it. A rider copied together with its mount arrives unmounted, standing on the copy; mount it as usual.
+
+Run on Foundry 14.371 with dnd5e 6.1.2 as GM, with core's own copy and paste. A prototype saved off a mounted token and an undone deletion go through the same step but were not run. Not yet run on v13.
+
 ## 0.6.1
 
 Dismounting from an unlinked mount no longer leaves a copy of its ownership behind.
