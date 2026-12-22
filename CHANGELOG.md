@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3
+
+Moves shared code to Scorpious187's Module Library.
+
+- The Token HUD's mount button, logging and the choice of which GM acts now come from the library in place of this module's own copies.
+- With several GMs online, mounting is handled by the active GM Foundry itself chooses. Before, it was the one with the lowest user id.
+- Requires Scorpious187's Module Library 0.4.0. Foundry offers to update it with this module. Without the library this module does not load.
+
+Checked with the module's own scripts. Not yet run in Foundry.
+
 ## 0.6.2
 
 Copies of a mounted token no longer ride the original's mount.

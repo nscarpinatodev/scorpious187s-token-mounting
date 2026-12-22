@@ -2,7 +2,7 @@ import { MODULE_ID } from './constants.js';
 import { getRiders, mountLink, steeredMount, ridesAnyOf } from './relations.js';
 import { seatPosition } from './seating.js';
 import { seatFor } from './movement.js';
-import { log } from './logger.js';
+import { guarded, log } from './logger.js';
 
 /**
  * Dragging a rider drags the mount.
@@ -38,15 +38,6 @@ const MIXED = Symbol.for(`${MODULE_ID}.token`);
 
 /** Previews of riders, by the preview of whatever they are riding. */
 const seated = new WeakMap();
-
-function guarded(what, fn) {
-  try {
-    return fn();
-  } catch (err) {
-    log.error(`${what} failed; the drag carries on without it`, err);
-    return undefined;
-  }
-}
 
 /**
  * Before a drag begins: put the mount in the rider's place.
