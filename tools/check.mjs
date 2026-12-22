@@ -1,7 +1,7 @@
 /**
  * Pre-flight checks. Run with `node tools/check.mjs` before building.
  *
- * Foundry runs on a separate v13 server, so these cover the failure modes that
+ * Foundry runs on a separate server, so these cover the failure modes that
  * would otherwise only surface as a console error over there.
  */
 
@@ -204,12 +204,11 @@ console.log('\nMount name detection');
 }
 
 // ── 7. Movement action config ────────────────────────────────────────────────
-// v14 normalises a shorthand action descriptor into its full form; v13 does not
-// and reads the fields as written. Core calls `canSelect`, `getCostFunction` and
-// `deriveTerrainDifficulty` without checking their type, so a shorthand value
-// left here throws on v13 — and `canSelect` throws while the Token HUD and Token
-// Config are building their movement palettes, taking right-click and the token
-// settings sheet down with it. Pinned because it is invisible on the v14 box.
+// Core normalises a shorthand action descriptor into its full form once, during
+// setup. It then calls `canSelect`, `getCostFunction` and
+// `deriveTerrainDifficulty` without checking their type, so a shorthand value it
+// did not get to would throw while the Token HUD and Token Config are building
+// their movement palettes. The module registers the full form instead.
 console.log('\nMovement action config');
 {
   const actions = {};
@@ -228,13 +227,12 @@ console.log('\nMovement action config');
   check('registers', registerCarryAction(), true);
   const config = actions[CARRY_ACTION];
 
-  // The three fields v13 invokes without a typeof guard.
+  // The fields core invokes without a typeof guard.
   for (const key of ['canSelect', 'getCostFunction', 'deriveTerrainDifficulty', 'getAnimationOptions']) {
     check(`${key} is a function`, typeof config?.[key], 'function');
   }
 
-  // The shorthand spellings must be absent, or v13 silently drops the semantics
-  // they were standing in for.
+  // The shorthand spellings must be absent, so nothing is left to normalise.
   for (const key of ['costMultiplier', 'terrainAction', 'speedMultiplier']) {
     check(`no shorthand "${key}"`, key in (config ?? {}), false);
   }
@@ -249,11 +247,10 @@ console.log('\nMovement action config');
   check('cost is zero', call(call(config?.getCostFunction, {}, {}), 1, {}), 0);
   check('terrain difficulty is 1', call(config?.deriveTerrainDifficulty, {}), 1);
 
-  // v14 side of the contract: normalisation must be a provable no-op.
+  // Normalisation must be a provable no-op.
   // `Game##initializeMovementActions` only fills fields that are `undefined`
   // and only consumes the shorthand spellings, so a config with every field
-  // explicitly present passes through it untouched. Asserting that here is what
-  // makes one config correct on both generations rather than a v13-only fix.
+  // explicitly present passes through it untouched.
   const v14Defaults = [
     'img', 'order', 'teleport', 'measure', 'walls', 'visualize',
     'getAnimationOptions', 'canSelect', 'deriveTerrainDifficulty', 'getCostFunction',
@@ -265,7 +262,7 @@ console.log('\nMovement action config');
   check('label is present', typeof config?.label, 'string');
   check('icon is present', typeof config?.icon, 'string');
 
-  // v13 has no default for these; the HUD and ruler read them directly.
+  // The HUD and ruler read these directly.
   check('img is explicit', config?.img, null);
   check('does not teleport', config?.teleport, false);
   check('is not measured', config?.measure, false);
@@ -385,18 +382,27 @@ console.log('\nMount pace');
   globalThis.CONFIG = priorConfig;
 }
 
-// ── 9. Ownership revocation (v13 form) ───────────────────────────────────────
+// Stand-ins for core's update operators, just enough to read what was sent.
+class ForcedDeletion {}
+class ForcedReplacement {
+  constructor(value) { this.value = value; }
+  static create(value) { return new this(value); }
+}
+
+// ── 9. Ownership revocation ──────────────────────────────────────────────────
 // Dismounting has to take back the OWNER it granted. A plain update merges into
 // the stored ownership and keeps any key it omits, so the revoke payload is
 // checked for shape here, and tools/verify-v14.mjs runs it through v14's real
-// field code. With no `foundry.data.operators`, this exercises the `==`/`-=`
-// keys v13 understands.
-console.log('\nOwnership revocation (v13 form)');
+// field code.
+console.log('\nOwnership revocation');
 {
   const M = 'scorpious187s-token-mounting';
   const OWNER = 3;
   const priorGlobals = { foundry: globalThis.foundry, CONST: globalThis.CONST, game: globalThis.game };
-  globalThis.foundry = { utils: { deepClone: v => structuredClone(v) } };   // no data.operators → v13 path
+  globalThis.foundry = {
+    utils: { deepClone: v => structuredClone(v) },
+    data: { operators: { ForcedDeletion, ForcedReplacement } },
+  };
   globalThis.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER } };
 
   const { revokeMountOwnership, revokeAllGrants } = await import(
@@ -438,9 +444,9 @@ console.log('\nOwnership revocation (v13 form)');
     await revokeMountOwnership(s.mount, s.tokens[0]);
     const u = s.sent[0] ?? {};
     check('update is sent', s.sent.length, 1);
-    check('ownership is replaced, not merged', '==ownership' in u && !('ownership' in u), true);
-    check('ungranted user removed', JSON.stringify(u['==ownership']), '{"default":0}');
-    check('grants flag cleared', u[`flags.${M}.-=grants`], null);
+    check('ownership is replaced, not merged', u.ownership instanceof ForcedReplacement, true);
+    check('ungranted user removed', JSON.stringify(u.ownership?.value), '{"default":0}');
+    check('grants flag cleared', u[`flags.${M}.grants`] instanceof ForcedDeletion, true);
   }
 
   // An explicit earlier level comes back as it was.
@@ -448,7 +454,7 @@ console.log('\nOwnership revocation (v13 form)');
     const s = scenario({ ownership: { default: 0, alice: OWNER }, grants: { alice: 1 }, riders: [['r1', 'alice']] });
     s.scene.tokens = [];
     await revokeMountOwnership(s.mount, s.tokens[0]);
-    check('explicit prior level restored', s.sent[0]?.['==ownership']?.alice, 1);
+    check('explicit prior level restored', s.sent[0]?.ownership?.value?.alice, 1);
   }
 
   // A GM changed Alice to OBSERVER while she rode; that decision stands.
@@ -456,8 +462,8 @@ console.log('\nOwnership revocation (v13 form)');
     const s = scenario({ ownership: { default: 0, alice: 2 }, grants: { alice: null }, riders: [['r1', 'alice']] });
     s.scene.tokens = [];
     await revokeMountOwnership(s.mount, s.tokens[0]);
-    check('level changed by GM is kept', s.sent[0]?.['==ownership']?.alice, 2);
-    check('its grant record is still cleared', s.sent[0]?.[`flags.${M}.-=grants`], null);
+    check('level changed by GM is kept', s.sent[0]?.ownership?.value?.alice, 2);
+    check('its grant record is still cleared', s.sent[0]?.[`flags.${M}.grants`] instanceof ForcedDeletion, true);
   }
 
   // Alice leaves while Bob still rides: only Alice's grant goes.
@@ -471,10 +477,10 @@ console.log('\nOwnership revocation (v13 form)');
     s.scene.tokens = [s.tokens[1]];
     await revokeMountOwnership(s.mount, leaving);
     const u = s.sent[0] ?? {};
-    check('leaver removed', 'alice' in (u['==ownership'] ?? { alice: 1 }), false);
-    check('remaining rider keeps OWNER', u['==ownership']?.bob, OWNER);
-    check("only the leaver's grant record is deleted", u[`flags.${M}.grants.-=alice`], null);
-    check('the grants flag itself survives', `flags.${M}.-=grants` in u, false);
+    check('leaver removed', 'alice' in (u.ownership?.value ?? { alice: 1 }), false);
+    check('remaining rider keeps OWNER', u.ownership?.value?.bob, OWNER);
+    check("only the leaver's grant record is deleted", u[`flags.${M}.grants.alice`] instanceof ForcedDeletion, true);
+    check('the grants flag itself survives', `flags.${M}.grants` in u, false);
   }
 
   // Two riders owned by the same player: one leaving withdraws nothing.
@@ -491,8 +497,8 @@ console.log('\nOwnership revocation (v13 form)');
     const s = scenario({ ownership: { default: 0, alice: OWNER, bob: 1 }, grants: { alice: null }, riders: [] });
     await revokeAllGrants(s.mount);
     const u = s.sent[0] ?? {};
-    check('revokeAllGrants replaces ownership', JSON.stringify(u['==ownership']), '{"default":0,"bob":1}');
-    check('revokeAllGrants clears the flag', u[`flags.${M}.-=grants`], null);
+    check('revokeAllGrants replaces ownership', JSON.stringify(u.ownership?.value), '{"default":0,"bob":1}');
+    check('revokeAllGrants clears the flag', u[`flags.${M}.grants`] instanceof ForcedDeletion, true);
   }
 
   // An unlinked mount. Its actor is synthetic: the ownership it shows is the
@@ -517,8 +523,8 @@ console.log('\nOwnership revocation (v13 form)');
     const d = s.deltaSent[0] ?? {};
     check('unlinked mount: the delta is updated, not the actor', `${s.deltaSent.length}/${s.sent.length}`, '1/0');
     check('unlinked mount: ownership goes back to inheriting', d.ownership, null);
-    check('unlinked mount: no copy of the map is written', '==ownership' in d, false);
-    check('unlinked mount: grants flag cleared', d[`flags.${M}.-=grants`], null);
+    check('unlinked mount: no copy of the map is written', d.ownership instanceof ForcedReplacement, false);
+    check('unlinked mount: grants flag cleared', d[`flags.${M}.grants`] instanceof ForcedDeletion, true);
   }
 
   // The token had its own ownership before anyone mounted: that is restored as
@@ -527,7 +533,7 @@ console.log('\nOwnership revocation (v13 form)');
     const s = unlinked({ base: { default: 0, gm: OWNER }, ownership: { default: 2, gm: OWNER, alice: OWNER }, grants: { alice: null } });
     await revokeMountOwnership(s.mount, s.tokens[0]);
     check("unlinked mount with its own ownership: actor is updated", `${s.deltaSent.length}/${s.sent.length}`, '0/1');
-    check("unlinked mount with its own ownership: override kept", JSON.stringify(s.sent[0]?.['==ownership']), '{"default":2,"gm":3}');
+    check("unlinked mount with its own ownership: override kept", JSON.stringify(s.sent[0]?.ownership?.value), '{"default":2,"gm":3}');
   }
 
   {
@@ -801,7 +807,7 @@ console.log('\nRiding together');
 // Core copies a token by cloning its data, flags included, so a copied rider
 // still names the original's mount. Left alone, every copy rides the first
 // mount and is carried onto it when it moves. A token being created must lose
-// the link. With no `foundry.data.operators`, this is the v13 form.
+// the link.
 console.log('\nCopied tokens');
 {
   const M = 'scorpious187s-token-mounting';
@@ -816,7 +822,7 @@ console.log('\nCopied tokens');
     }
     return out;
   };
-  globalThis.foundry = { utils: { expandObject } };                         // no data.operators → v13 path
+  globalThis.foundry = { utils: { expandObject }, data: { operators: { ForcedDeletion, ForcedReplacement } } };
   let onPreCreate;
   globalThis.Hooks = { on: (name, fn) => { if (name === 'preCreateToken') onPreCreate = fn; }, callAll: () => {} };
 
@@ -832,7 +838,7 @@ console.log('\nCopied tokens');
   };
 
   // A token as core holds it: plain source data, read through getFlag, and
-  // changed the way v13 applies an update — `-=key` removes the key.
+  // changed the way core applies an update: a ForcedDeletion removes the key.
   const tokens = new Map();
   const scene = { id: 'scene', tokens: { get: id => tokens.get(id), filter: fn => [...tokens.values()].filter(fn) } };
   const token = (id, source) => {
@@ -842,7 +848,7 @@ console.log('\nCopied tokens');
       updateSource: change => {
         const apply = (target, patch) => {
           for (const [key, value] of Object.entries(patch)) {
-            if (key.startsWith('-=')) delete target[key.slice(2)];
+            if (value instanceof ForcedDeletion) delete target[key];
             else if (value && typeof value === 'object') apply((target[key] ??= {}), value);
             else target[key] = value;
           }
@@ -866,7 +872,7 @@ console.log('\nCopied tokens');
 
   const changes = unmountedOnCreate(goblin2);
   check('a copied rider is given changes', changes !== null, true);
-  check('the link is removed, not merged over', `flags.${M}.-=mount` in changes, true);
+  check('the link is removed, not merged over', changes[`flags.${M}.mount`] instanceof ForcedDeletion, true);
   check('its draw order from before mounting comes back', changes.sort, 0);
   check('a token that rides nothing is left alone', unmountedOnCreate(wolf2), null);
 

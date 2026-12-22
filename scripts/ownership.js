@@ -40,21 +40,14 @@ import { log } from './logger.js';
  * value as an ownership level, so a deletion marker inside it fails validation
  * and the whole update is refused. Core's own Ownership dialog replaces the map
  * outright instead, and so does this.
- *
- * v14 spells both operations as operator values; the `==`/`-=` key syntax it
- * deprecates is what v13 understands natively, so that is the fallback.
  */
 function replaceField(key, value) {
-  const ForcedReplacement = foundry.data?.operators?.ForcedReplacement;
-  return ForcedReplacement ? { [key]: ForcedReplacement.create(value) } : { [`==${key}`]: value };
+  return { [key]: foundry.data.operators.ForcedReplacement.create(value) };
 }
 
 /** Remove `key` from the object at dotted path `parent`. */
 export function deleteKey(parent, key) {
-  const ForcedDeletion = foundry.data?.operators?.ForcedDeletion;
-  return ForcedDeletion
-    ? { [`${parent}.${key}`]: new ForcedDeletion() }
-    : { [`${parent}.-=${key}`]: null };
+  return { [`${parent}.${key}`]: new foundry.data.operators.ForcedDeletion() };
 }
 
 const GRANTS_PATH = `flags.${MODULE_ID}.${FLAG_GRANTS}`;
