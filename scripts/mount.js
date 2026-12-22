@@ -9,6 +9,7 @@ import { grantMountOwnership, revokeMountOwnership, revokeAllGrants } from './ow
 import { restoreSort } from './layering.js';
 import { resnap } from './movement.js';
 import { log } from './logger.js';
+import { isPrimaryGM } from './lib.js';
 
 /**
  * Mounting and dismounting.
@@ -66,10 +67,9 @@ function mayControl(userId, tokenDoc) {
   return tokenDoc.actor?.testUserPermission(user, 'OWNER') ?? false;
 }
 
-export function isPrimaryGM() {
-  const gms = game.users.filter(u => u.active && u.isGM).map(u => u.id).sort();
-  return gms[0] === game.user.id;
-}
+// The one GM client that acts on a request: the shared library's election
+// (core's active GM), which every client agrees on.
+export { isPrimaryGM };
 
 /**
  * Validate a mounting request. Returns an error key, or null if allowed.

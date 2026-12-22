@@ -1,7 +1,7 @@
 import { MODULE_ID } from './constants.js';
 import { isMounted, getMount } from './relations.js';
 import { requestMount, requestDismount, validateMount } from './mount.js';
-import { log } from './logger.js';
+import { addTokenHudButton } from './lib.js';
 
 /**
  * Token HUD controls.
@@ -11,56 +11,41 @@ import { log } from './logger.js';
  * *target* — the same gesture used for attacks, so it needs no explanation.
  */
 export function registerTokenHUD() {
-  Hooks.on('renderTokenHUD', (hud, html, data) => {
-    try {
-      const root = html instanceof HTMLElement ? html : html?.[0];
-      const tokenDoc = hud.object?.document;
-      if (!root || !tokenDoc) return;
-      if (root.querySelector(`.${MODULE_ID}-control`)) return;
+  const docOf = hud => hud?.document ?? hud?.object?.document;
+  const mounted = hud => isMounted(docOf(hud));
 
-      const column = root.querySelector('.col.left') ?? root.querySelector('.left');
-      if (!column) return;
-
-      const mounted = isMounted(tokenDoc);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `control-icon ${MODULE_ID}-control`;
-      button.dataset.action = mounted ? 'dismount' : 'mount';
-      button.innerHTML = `<i class="fas ${mounted ? 'fa-person-walking-arrow-right' : 'fa-horse'}"></i>`;
-      button.dataset.tooltip = game.i18n.localize(
-        mounted ? 'S187TM.HUD.Dismount' : 'S187TM.HUD.Mount',
-      );
-
-      button.addEventListener('click', async (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (mounted) {
-          await requestDismount(tokenDoc);
-          hud.render();
-          return;
-        }
-
-        const target = game.user.targets.first()?.document;
-        if (!target) {
-          ui.notifications.info(game.i18n.localize('S187TM.HUD.TargetFirst'));
-          return;
-        }
-
-        const error = validateMount(tokenDoc, target);
-        if (error) {
-          ui.notifications.warn(game.i18n.localize(error));
-          return;
-        }
-
-        await requestMount(tokenDoc, target);
+  // The library's injector builds the button the way core builds its own HUD
+  // controls, and repaints it after a click.
+  addTokenHudButton({
+    cssClass: `${MODULE_ID}-control`,
+    // Mounting works on the token, so a token without an actor gets the button too.
+    requireActor: false,
+    icon: (_actor, hud) => `fas ${mounted(hud) ? 'fa-person-walking-arrow-right' : 'fa-horse'}`,
+    tooltip: (_actor, hud) => game.i18n.localize(mounted(hud) ? 'S187TM.HUD.Dismount' : 'S187TM.HUD.Mount'),
+    condition: (_actor, hud) => !!docOf(hud),
+    onClick: async (_actor, hud) => {
+      const tokenDoc = docOf(hud);
+      if (isMounted(tokenDoc)) {
+        await requestDismount(tokenDoc);
         hud.render();
-      });
+        return;
+      }
 
-      column.appendChild(button);
-    } catch (err) {
-      // A broken HUD injection must never stop the HUD rendering.
-      log.error('failed to add token HUD control', err);
-    }
+      const target = game.user.targets.first()?.document;
+      if (!target) {
+        ui.notifications.info(game.i18n.localize('S187TM.HUD.TargetFirst'));
+        return;
+      }
+
+      const error = validateMount(tokenDoc, target);
+      if (error) {
+        ui.notifications.warn(game.i18n.localize(error));
+        return;
+      }
+
+      await requestMount(tokenDoc, target);
+      hud.render();
+    },
   });
 }
 
