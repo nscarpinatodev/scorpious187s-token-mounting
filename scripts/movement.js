@@ -31,13 +31,10 @@ import { log } from './logger.js';
  *    straight line is shorter than the real path, matching the mount's *speed*
  *    makes the rider arrive early and sit waiting.
  *
- *    On v13 that was survivable — movement updates arrived finely enough that
- *    the straight hops approximated the path. v13 and v14 batch movement
- *    differently, and on v14 the whole route collapses into one update, so the
- *    approximation collapses with it. `moveToken` hands us the actual traversed
- *    waypoints, which is the real fix rather than a version workaround: the
- *    rider now covers the same segments, the same distance, in the same time,
- *    on both versions.
+ *    The whole route arrives as one update, so there is nothing in between to
+ *    approximate the path from. `moveToken` hands us the actual traversed
+ *    waypoints: the rider covers the same segments, the same distance, in the
+ *    same time.
  */
 
 /**

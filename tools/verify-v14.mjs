@@ -7,22 +7,18 @@
  *
  * Why this exists
  * ---------------
- * The module supports two generations that disagree about how a movement action
- * is declared. v14 accepts a shorthand `TokenMovementActionConfigDescriptor` and
- * expands it in `Game##initializeMovementActions`; v13 has no such pass and
- * reads the canonical `TokenMovementActionConfig` fields as written. Shipping
- * the shorthand is what broke v13 — core calls `canSelect(token)` unguarded
- * while building the Token HUD and Token Config, so a boolean there threw and
- * took right-click and the token settings sheet down with it.
+ * Core accepts a shorthand `TokenMovementActionConfigDescriptor` and expands it
+ * in `Game##initializeMovementActions`. After that it calls `canSelect(token)`
+ * unguarded while building the Token HUD and Token Config, so a boolean left
+ * there would take right-click and the token settings sheet down with it.
  *
- * carry-action.js therefore registers the canonical form, which is correct on
- * v13 *and* passes through v14's normaliser untouched. tools/check.mjs pins that
- * statically. This goes further and proves it dynamically: it extracts the real
+ * carry-action.js therefore registers the canonical form, which passes through
+ * the normaliser untouched. tools/check.mjs pins that statically. This goes further and proves it dynamically: it extracts the real
  * normaliser and the real core action descriptors out of an installed v14 and
  * runs the module's actual config through them.
  *
  * Skips cleanly (exit 0) when no v14 install is present, so it never blocks a
- * build on a machine that only has v13.
+ * build.
  */
 
 import fs from 'node:fs';

@@ -1,7 +1,7 @@
 # Scorpious187's Token Mounting
 
-Mount tokens onto other tokens. Built on **Foundry VTT v13**'s token movement
-system; verified on **v14**.
+Mount tokens onto other tokens. For **Foundry VTT v14**, built on its own token
+movement system.
 
 ---
 
@@ -21,8 +21,8 @@ player-piloted move round-trips through another person's browser, and the
 strategy silently changes depending on who is logged in. That is where the
 intermittent "piloting doesn't always work" behaviour comes from.
 
-It also moves tokens with raw `token.update({x, y})`, which predates Foundry
-v13's token movement system and bypasses the movement cost accounting that a
+It also moves tokens with raw `token.update({x, y})`, which predates Foundry's
+token movement system and bypasses the movement cost accounting that a
 mount's speed depends on.
 
 ## How this differs
@@ -84,11 +84,8 @@ generated step becomes a waypoint in its own right, Foundry generates further
 steps between those, and the rider traces the route square by square while its
 mount glides over the two or three corners that were actually drawn.
 
-This matters more on some core versions than others. v13 and v14 batch movement
-updates differently: on v13 they arrived finely enough that the straight hops
-approximated the real path well enough to look right, and on v14 the whole route
-collapses into one update, taking the approximation with it. Following the path
-is the correct behaviour on both rather than a workaround for either.
+Foundry sends the whole route as one update, so there is nothing in between to
+approximate the real path from. The rider has to follow the path itself.
 
 **Mount speed governs the turn for free.** Because the pilot moves the *mount*
 token, Foundry and dnd5e measure that movement against the mount's own speed.
@@ -367,11 +364,7 @@ Running in a live Foundry **v14** world. Mounting, piloting, steering from the
 rider, carrying along a drawn path, and auto-rotation have all been exercised
 there.
 
-`compatibility` declares a minimum of v13: every API the module uses exists in
-v13, and mounting and piloting did run there before the movement rewrite. That
-rewrite has not been re-tested on v13, and `preMoveToken` — which steering and
-drag-to-mount both depend on — is unconfirmed on that version. On v13, expect
-carrying to work and check steering before relying on it.
+Foundry v13 is no longer supported. 0.6.3 is the last version that installs there.
 
 Some things remain unexercised in a real world. Chained mounts (a rider that is
 itself a mount) are cycle-guarded and covered by the offline harness but have
@@ -387,15 +380,15 @@ grid, with a human on a Riding Horse: dragging the rider dragged the horse,
 measured on the horse, with one rider and with two; with Token Auto-Rotate on,
 the riders arrived facing as the horse did, and turned with it when it was
 turned by hand; and a rider and a mount of different dispositions no longer
-stopped each other. None of it has been run from a player's client, on a hex
-grid, or on v13. Handing the drag to the mount relies on core's
+stopped each other. None of it has been run from a player's client or on a hex
+grid. Handing the drag to the mount relies on core's
 `_initializeDragLeft` and `_finalizeDragLeft`; where a version of core does not
 call them, a dragged pilot is steered on the drop as before.
 
 Dismounting takes back the ownership it granted. Before 0.5.0 it did not: the
 revoke was merged into the actor's ownership rather than replacing it, so
 granted OWNER levels survived. That is checked against v14's real ownership
-field; the v13 form of the update is checked offline only.
+field.
 
 From 0.6.1 an unlinked mount goes back to taking its ownership from its actor
 once its last rider leaves. Before, the revoke left a full copy of the actor's

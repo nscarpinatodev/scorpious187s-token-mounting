@@ -22,23 +22,16 @@ import { log } from './logger.js';
  *   canSelect         not something a user picks from the HUD
  *
  * Registered in the fully-expanded `TokenMovementActionConfig` form, not the
- * `TokenMovementActionConfigDescriptor` shorthand that v14 core uses for its own
- * actions. v14 normalises the shorthand in `Game##initializeMovementActions`,
+ * `TokenMovementActionConfigDescriptor` shorthand that core uses for its own
+ * actions. Core normalises the shorthand in `Game##initializeMovementActions`,
  * turning `canSelect: false` into a function, `terrainAction` into
- * `deriveTerrainDifficulty` and `costMultiplier` into `getCostFunction`. v13 has
- * no such pass and reads these fields as-is.
+ * `deriveTerrainDifficulty` and `costMultiplier` into `getCostFunction`. It only
+ * fills in fields that are `undefined`, so supplying every one of them makes that
+ * pass a no-op, and an action registered after it has run still works.
  *
- * That difference is not cosmetic. Core calls `config.canSelect(token)`
- * unguarded while building the Token HUD's movement palette and the Token Config
- * identity tab, so a boolean there throws "canSelect is not a function" on v13
- * and aborts both renders — the symptom being tokens that cannot be right-clicked
- * and settings that will not open, for every token in the world, mounted or not.
- * Because the throw happens inside core's context preparation, it lands before
- * `renderTokenHUD`/`renderTokenConfig` fire, which is why the try/catch guards
- * around our own injections cannot contain it.
- *
- * The expanded form is correct on both: v14's normaliser only fills in fields
- * that are `undefined`, so supplying every one of them makes it a no-op.
+ * That matters because core calls `config.canSelect(token)` unguarded while
+ * building the Token HUD's movement palette and the Token Config identity tab. A
+ * boolean left there aborts both renders, for every token in the world.
  */
 export const CARRY_ACTION = 's187Carried';
 
@@ -52,8 +45,7 @@ export function registerCarryAction() {
   actions[CARRY_ACTION] = {
     label: 'S187TM.Movement.Carried',
     icon: 'fa-solid fa-hands-holding',
-    // v13 has no default for `img`, and the HUD prefers it over `icon` whenever
-    // it is set, so it has to be an explicit null rather than absent.
+    // The HUD prefers `img` over `icon` whenever it is set.
     img: null,
     order: 99,
     teleport: false,
@@ -67,7 +59,7 @@ export function registerCarryAction() {
     // entirely rather than inheriting another action's difficulty.
     deriveTerrainDifficulty: () => 1,
     // The expansion of `costMultiplier: 0`. `measure: false` already zeroes the
-    // cost, but the function must exist: v13 calls it without a fallback.
+    // cost, but core calls the function regardless.
     getCostFunction: () => () => 0,
     getAnimationOptions: matchMountPace,
   };
@@ -101,7 +93,7 @@ function baseSpeed(tokenDoc) {
  * difficulty divides the result, capped at 10.
  *
  * Reading `config.speedMultiplier` directly, as this used to, silently did
- * nothing on v14: the normaliser folds that property into
+ * nothing: the normaliser folds that property into
  * `getAnimationOptions` and then deletes it, so every mount looked like it was
  * walking and riders on a swimming or teleporting mount drifted away from it.
  */

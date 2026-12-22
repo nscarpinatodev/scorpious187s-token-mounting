@@ -1,6 +1,6 @@
 /**
  * Scorpious187's Token Mounting — entry point.
- * Foundry VTT v13.
+ * Foundry VTT v14.
  */
 
 import { MODULE_ID } from './constants.js';
