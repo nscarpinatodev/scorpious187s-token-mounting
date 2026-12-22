@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+Requires Foundry 14. On Foundry 13, stay on 0.6.3.
+
+- Code that was only there for Foundry 13 is gone. Mounting, steering and riding work as before.
+
+Checked with the module's own scripts, including against Foundry 14's real code. Not yet run in Foundry.
+
 ## 0.6.3
 
 Moves shared code to Scorpious187's Module Library.
